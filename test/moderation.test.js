@@ -311,3 +311,25 @@ test("phone numbers and emails are blocked but not queued", async () => {
   }
   assert.equal((await call("mod", "GET", "/api/moderation")).body.reports.length, before);
 });
+
+test("a report can point to one message, which must be the reported student's", async () => {
+  for (const id of ["eve", "fay"]) {
+    accounts.findOrCreate(id);
+    profiles.save(id, { username: `user_${id}`, games: [{ game: "Minecraft" }] });
+  }
+  const lobby = await newLobby("eve");
+  await call("fay", "POST", `/api/lobbies/${lobby}/join`);
+  await call("fay", "POST", `/api/lobbies/${lobby}/messages`, { body: "first thing" });
+  await call("eve", "POST", `/api/lobbies/${lobby}/messages`, { body: "hey" });
+  for (let i = 0; i < 3; i++) await call("fay", "POST", `/api/lobbies/${lobby}/messages`, { body: `later ${i}` });
+  const idOf = (body) => db.get().prepare("SELECT id FROM messages WHERE lobby_id = ? AND body = ?").get(lobby, body).id;
+  const send = (messageId) => call("eve", "POST", "/api/reports", { username: "user_fay", lobbyId: lobby, messageId, reason: "Other" });
+  assert.equal((await send(idOf("hey"))).status, 400); // eve's own message, not fay's
+  assert.equal((await send(999999)).status, 400);
+  assert.equal((await send(idOf("first thing"))).status, 201);
+  const r = (await call("mod", "GET", "/api/moderation")).body.reports.find((x) => x.username === "user_fay" && x.lobby);
+  const flagged = r.messages.filter((m) => m.flagged);
+  assert.deepEqual(flagged.map((m) => [m.who, m.body]), [["user_fay", "first thing"]]);
+  await call("mod", "POST", `/api/moderation/reports/${r.id}`, { action: "dismiss" });
+  await call("eve", "POST", `/api/lobbies/${lobby}/leave`);
+});

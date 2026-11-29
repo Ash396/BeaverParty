@@ -257,3 +257,10 @@ dialog.dialog h2 { margin: 0.75rem 0 0.25rem; overflow-wrap: anywhere; }
 .seat.held { border-style: solid; border-color: var(--highlight); background: color-mix(in srgb, var(--highlight) 15%, transparent); }
 .held-banner { display: flex; align-items: center; justify-content: space-between; gap: 1rem; margin: 0.75rem 0; }
 .lobby-card.upcoming p.small svg { vertical-align: middle; }
+
+/* Report a single chat message: the link shows on hover (always on touch screens). */
+.chat-log .report-msg { margin-left: 0.5rem; font-size: 0.75rem; opacity: 0; }
+.chat-log p:hover .report-msg, .chat-log .report-msg:focus { opacity: 1; }
+@media (hover: none) { .chat-log .report-msg { opacity: 1; } }
+.chat-log.saved p.flagged { outline: 2px solid var(--danger); outline-offset: 1px; border-radius: 4px; }
+#report-message { margin: 0.5rem 0; padding: 0.4rem 0.6rem; border-left: 3px solid var(--danger); background: var(--bg); overflow-wrap: anywhere; }

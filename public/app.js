@@ -262,15 +262,21 @@ function playerActions(username, { lobbyId = null, blocked = false, onChange } =
 
 let reportTarget = null;
 
-function openReport(username, lobbyId, onDone) {
-  reportTarget = { username, lobbyId, onDone };
+// `message` is the chat message being reported, if the student picked one.
+function openReport(username, lobbyId, onDone, message = null) {
+  reportTarget = { username, lobbyId, onDone, messageId: message ? message.id : null };
+  const quote = document.getElementById("report-message");
+  quote.hidden = !message;
+  quote.textContent = message ? `${username}: ${message.body}` : "";
   const form = document.getElementById("report-form");
   form.reset();
   const reasons = form.elements.reason;
   if (reasons.options.length === 1) for (const r of catalog.reportReasons) reasons.append(el("option", { value: r, textContent: r }));
   document.getElementById("report-name").textContent = username;
   document.getElementById("report-context").textContent = lobbyId
-    ? "A copy of this lobby's chat will be saved with the report."
+    ? (message
+      ? "Moderators will see this message highlighted, along with a copy of this lobby's chat."
+      : "A copy of this lobby's chat will be saved with the report. To point to one message, use Report next to it in the chat.")
     : "This reports their profile (for example, an offensive username). To report something said in chat, report them from the lobby.";
   showError("report-error", null);
   document.getElementById("report-dialog").showModal();
@@ -281,9 +287,9 @@ document.getElementById("report-cancel").addEventListener("click", () => documen
 document.getElementById("report-form").addEventListener("submit", async (event) => {
   event.preventDefault();
   const f = event.target.elements;
-  const { username, lobbyId, onDone } = reportTarget;
+  const { username, lobbyId, onDone, messageId } = reportTarget;
   try {
-    await api("POST", "/api/reports", { username, lobbyId, reason: f.reason.value, details: f.details.value });
+    await api("POST", "/api/reports", { username, lobbyId, messageId, reason: f.reason.value, details: f.details.value });
     if (f.alsoBlock.checked) await setBlocked(username, true);
     document.getElementById("report-dialog").close();
     alert(f.alsoBlock.checked
@@ -552,8 +558,17 @@ function addMessage(m) {
   log.append(el("p", { dataset: { id: m.id } },
     el("span", { className: `who ${playerColor(m.username)}`, textContent: m.username || "(deleted)" }),
     m.isModerator ? modBadge() : "", m.isModerator ? " " : "",
-    m.body, el("span", { className: "when", textContent: time })));
+    m.body, el("span", { className: "when", textContent: time }),
+    reportMessageButton(m)));
   log.scrollTop = log.scrollHeight;
+}
+
+// A small "Report" next to someone else's chat message.
+function reportMessageButton(m) {
+  if (!m.username || m.username === me.username) return "";
+  const b = el("button", { type: "button", className: "link-button report-msg", textContent: "Report", title: "Report this message" });
+  b.addEventListener("click", () => openReport(m.username, myLobbyId, renderMyLobby, m));
+  return b;
 }
 document.getElementById("chat-form").addEventListener("submit", async (event) => {
   event.preventDefault();
@@ -860,12 +875,15 @@ function reportCard(r) {
     const log = el("div", { className: "chat-log saved" });
     if (!r.messages.length) log.append(el("p", { className: "muted", textContent: "No chat messages." }));
     for (const m of r.messages) {
-      log.append(el("p", { className: [m.reported ? "reported" : "", m.blocked ? "blocked" : ""].join(" ").trim() },
+      log.append(el("p", { className: [m.reported ? "reported" : "", m.blocked ? "blocked" : "", m.flagged ? "flagged" : ""].join(" ").trim() },
+        m.flagged ? el("span", { className: "badge", textContent: "Reported message" }) : "", m.flagged ? " " : "",
         el("span", { className: `who ${m.reported ? "p2" : "p3"}`, textContent: m.who }),
         m.blocked ? el("span", { className: "badge", textContent: "Blocked" }) : "", m.blocked ? " " : "", m.body,
         el("span", { className: "when", textContent: shortDate(m.createdAt) })));
     }
     card.append(log);
+    const flagged = log.querySelector("p.flagged");
+    if (flagged) requestAnimationFrame(() => { log.scrollTop = flagged.offsetTop - log.offsetTop - 40; });
   } else {
     card.append(el("p", { className: "small muted", textContent: "Profile report (no lobby chat)." }));
   }

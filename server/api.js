@@ -25,7 +25,7 @@
 //   POST /api/account/delete              -> {confirm: username} delete your account
 //   GET  /api/blocks                      -> usernames you've blocked
 //   PUT | DELETE /api/blocks/:username    -> block or unblock someone
-//   POST /api/reports                     -> {username, lobbyId?, reason, details?} report someone
+//   POST /api/reports                     -> {username, lobbyId?, messageId?, reason, details?} report someone
 //   POST /api/warnings/seen               -> dismiss the warning notice
 //   POST /api/reports/reviewed/seen       -> dismiss the "your report was reviewed" notice
 // Moderators only:

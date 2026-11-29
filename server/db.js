@@ -248,6 +248,22 @@ const MIGRATIONS = [
   ALTER TABLE reports ADD COLUMN reporter_seen INTEGER NOT NULL DEFAULT 0;
   UPDATE reports SET reporter_seen = 1 WHERE status = 'resolved';
   `,
+  // 13: ban appeals (see appeals.js). One per ban; the text is deleted
+  // once a moderator decides.
+  `
+  CREATE TABLE appeals (
+    id         INTEGER PRIMARY KEY,
+    anon_id    TEXT NOT NULL REFERENCES accounts(anon_id) ON DELETE CASCADE,
+    text       TEXT,
+    banned_by  TEXT,
+    status     TEXT NOT NULL DEFAULT 'open',
+    created_at TEXT NOT NULL DEFAULT (datetime('now')),
+    decided_at TEXT,
+    decided_by TEXT
+  );
+  CREATE INDEX appeals_status ON appeals(status, created_at);
+  CREATE INDEX appeals_anon ON appeals(anon_id, created_at);
+  `,
 ];
 
 let db = null;

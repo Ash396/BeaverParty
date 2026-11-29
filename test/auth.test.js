@@ -101,7 +101,8 @@ async function signIn(user) {
     headers: { Cookie: loginCookie },
   });
   const session = callback.headers.getSetCookie().find((c) => c.startsWith("bp_session="));
-  return { location: callback.headers.get("location"), session: session && session.split(";")[0] };
+  const appeal = callback.headers.getSetCookie().find((c) => c.startsWith("bp_appeal="));
+  return { location: callback.headers.get("location"), session: session && session.split(";")[0], appeal };
 }
 
 test("a student signs in and gets a 7-day session", async () => {
@@ -124,9 +125,11 @@ test("a non-student is turned away and nothing is stored", async () => {
 
 test("a banned student is refused", async () => {
   accounts.setBanned(await anonIdFor(config, "bad@mit.edu"), true);
-  const { location, session } = await signIn({ email: "bad@mit.edu", affiliation: "student" });
+  const { location, session, appeal } = await signIn({ email: "bad@mit.edu", affiliation: "student" });
   assert.equal(location, "/banned.html");
   assert.equal(session, undefined);
+  assert.match(appeal, /Path=\/api\/appeal/); // only for the appeal form, and short-lived
+  assert.match(appeal, /Max-Age=3600/);
 });
 
 test("an ID token with a bad signature is rejected", async () => {

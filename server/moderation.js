@@ -265,6 +265,7 @@ function unban(modId, username) {
     db.get().prepare("SELECT anon_id FROM profiles WHERE username = ?").get(username.trim());
   if (!row) throw new NotFoundError("No student with that username.");
   accounts.setBanned(row.anon_id, false);
+  return row.anon_id;
 }
 
 // Recently resolved reports, for moderators to keep each other accountable.

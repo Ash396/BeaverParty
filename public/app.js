@@ -834,6 +834,10 @@ async function loadModeration() {
   document.getElementById("mod-empty").hidden = data.reports.length > 0;
   document.getElementById("mod-reports").replaceChildren(...data.reports.map(reportCard));
 
+  document.getElementById("mod-appeal-count").textContent = data.appeals.length;
+  document.getElementById("mod-appeals-empty").hidden = data.appeals.length > 0;
+  document.getElementById("mod-appeals").replaceChildren(...data.appeals.map(appealCard));
+
   document.getElementById("mod-banned-empty").hidden = data.banned.length > 0;
   document.getElementById("mod-banned").replaceChildren(...data.banned.map((username) => {
     const lift = el("button", { type: "button", className: "secondary small-button", textContent: "Lift ban" });
@@ -848,6 +852,27 @@ async function loadModeration() {
   const head = el("tr", {}, ...["When", "Reason", "Decision", "Moderator"].map((h) => el("th", { textContent: h })));
   document.getElementById("mod-history").replaceChildren(head, ...data.history.map((h) =>
     el("tr", {}, ...[shortDate(h.resolvedAt), h.reason, h.action, h.moderator || "(former moderator)"].map((v) => el("td", { textContent: v })))));
+}
+
+function appealCard(a) {
+  const card = el("div", { className: "lobby-card report-card" },
+    el("p", {}, el("span", { className: "badge", textContent: "Appeal" }), " ", el("span", { className: "muted small", textContent: shortDate(a.createdAt) })),
+    el("h3", { textContent: a.username }),
+    el("p", { className: "small muted", textContent: [
+      a.bannedAt ? `Banned ${shortDate(a.bannedAt)}` : "Banned",
+      a.reasons.length ? `for ${a.reasons.join(", ")}` : "",
+      a.pastWarnings ? `· warned ${plural(a.pastWarnings, "time")} before` : "",
+    ].filter(Boolean).join(" ") }),
+    el("blockquote", { textContent: a.text }));
+  const buttons = [["lift", "Lift ban", ""], ["keep", "Keep ban", "secondary"]].map(([action, label, cls]) => {
+    const b = el("button", { type: "button", className: cls, textContent: label });
+    b.addEventListener("click", async () => {
+      try { await api("POST", `/api/moderation/appeals/${a.id}`, { action }); loadModeration(); } catch (err) { showError("mod-error", err); }
+    });
+    return b;
+  });
+  card.append(el("p", { className: "actions" }, ...buttons));
+  return card;
 }
 
 function reportCard(r) {

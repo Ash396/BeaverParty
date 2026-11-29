@@ -12,7 +12,21 @@
   <main>
     <h1>Account banned</h1>
     <p>This account has been banned from BeaverParty after a moderation review.</p>
+    <p id="ban-reasons" class="muted" hidden></p>
+    <div id="appeal" hidden>
+      <h2>Appeal this ban</h2>
+      <p class="small muted">If you think the ban was a mistake, or you'd like a second chance, tell the moderators why. A different moderator from the one who banned you will read it. You can appeal once per ban.</p>
+      <form id="appeal-form" class="form">
+        <label>Your appeal
+          <textarea name="text" rows="5" maxlength="1000" required></textarea>
+        </label>
+        <p id="appeal-error" class="error" hidden></p>
+        <p><button type="submit">Send appeal</button></p>
+      </form>
+    </div>
+    <p id="appeal-status" class="notice" hidden></p>
     <p><a href="/">Back to BeaverParty</a></p>
   </main>
+  <script src="banned.js"></script>
 </body>
 </html>

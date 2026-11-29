@@ -32,6 +32,10 @@
 //   GET  /api/moderation                  -> open reports, banned students, recent decisions
 //   POST /api/moderation/reports/:id      -> {action: dismiss | warn | ban}
 //   POST /api/moderation/unban            -> {username}
+//   POST /api/moderation/appeals/:id      -> {action: lift | keep}
+// Banned students only (with the appeal cookie set at sign-in, not a session):
+//   GET  /api/appeal                      -> their ban and appeal status
+//   POST /api/appeal                      -> {text} appeal the ban, once per ban
 const { GAMES, DORMS, DEPARTMENTS, MAJOR_EXTRAS, MAX_MAJORS, AVATAR_COLORS, AVATAR_ITEMS } = require("./catalog");
 const { deleteAccount } = require("./deletion");
 const { cookie } = require("./session");
@@ -53,6 +57,8 @@ presence.setListener((anonId, online) => {
 });
 const friends = require("./friends");
 const moderation = require("./moderation");
+const appeals = require("./appeals");
+const { unsign, parseCookies } = require("./session");
 const { currentAnonId } = require("./auth");
 
 const MAX_BODY = 16 * 1024;
@@ -80,10 +86,35 @@ async function readJson(req) {
   }
 }
 
+// The banned student's appeal page. It uses the short-lived appeal cookie
+// from sign-in, never a session, so a banned student can do nothing else.
+async function handleAppeal(config, req, res) {
+  const data = config.authEnabled && unsign(config.sessionSecret, parseCookies(req.headers.cookie)[appeals.APPEAL_COOKIE]);
+  if (!data || !data.appealAnonId) {
+    json(res, 401, { error: "Sign in again to see your ban or appeal it." });
+    return true;
+  }
+  try {
+    if (req.method === "GET") {
+      json(res, 200, appeals.status(data.appealAnonId));
+    } else if (req.method === "POST") {
+      appeals.submit(data.appealAnonId, await readJson(req));
+      json(res, 201, appeals.status(data.appealAnonId));
+    } else {
+      json(res, 405, { error: "Method not allowed." });
+    }
+  } catch (err) {
+    if (err instanceof profiles.ValidationError) json(res, 400, { error: err.message });
+    else throw err;
+  }
+  return true;
+}
+
 // Returns true if it handled the request.
 async function handle(config, req, res, url) {
   const p = url.pathname;
   if (!p.startsWith("/api/") || p === "/api/me" || p === "/api/health") return false;
+  if (p === "/api/appeal") return handleAppeal(config, req, res);
 
   const anonId = currentAnonId(config, req);
   if (!anonId) {
@@ -98,6 +129,7 @@ async function handle(config, req, res, url) {
     const endorseMatch = p.match(/^\/api\/lobbies\/(\d+)\/endorsements$/);
     const blockMatch = p.match(/^\/api\/blocks\/([^/]+)$/);
     const reportMatch = p.match(/^\/api\/moderation\/reports\/(\d+)$/);
+    const appealMatch = p.match(/^\/api\/moderation\/appeals\/(\d+)$/);
     const scheduledMatch = p.match(/^\/api\/scheduled\/(\d+)$/);
     const reserveMatch = p.match(/^\/api\/scheduled\/(\d+)\/reserve$/);
     const lobbyMatch = p.match(/^\/api\/lobbies\/(\d+)(?:\/(join|leave|close|messages))?$/);
@@ -246,7 +278,9 @@ async function handle(config, req, res, url) {
       json(res, 200, {
         reports: moderation.queue(anonId),
         banned: moderation.bannedList(anonId),
-        history: moderation.history(anonId),
+        history: [...moderation.history(anonId), ...appeals.history()]
+          .sort((x, y) => String(y.resolvedAt).localeCompare(String(x.resolvedAt))).slice(0, 30),
+        appeals: appeals.queue(anonId),
       });
     } else if (req.method === "POST" && reportMatch) {
       const banned = moderation.resolve(anonId, Number(reportMatch[1]), body.action);
@@ -255,8 +289,11 @@ async function handle(config, req, res, url) {
         events.publish("lobbies", "changed");
       }
       json(res, 200, { ok: true });
+    } else if (req.method === "POST" && appealMatch) {
+      appeals.decide(anonId, Number(appealMatch[1]), body.action);
+      json(res, 200, { ok: true });
     } else if (req.method === "POST" && p === "/api/moderation/unban") {
-      moderation.unban(anonId, body.username);
+      appeals.settleOnUnban(anonId, moderation.unban(anonId, body.username));
       json(res, 200, { banned: moderation.bannedList(anonId) });
     } else if (req.method === "GET" && p === "/api/events") {
       const channels = ["lobbies", `user:${anonId}`];

@@ -651,7 +651,7 @@ function endorseRow(lobbyId, player, badges) {
   const saved = el("span", { className: "muted small", textContent: "Saved", hidden: true });
   const row = el("div", { className: "endorse-row" },
     userLink(player.username),
-    ...boxes.map((box) => el("label", {}, box, box.value)),
+    ...boxes.map((box) => el("label", { className: "endorse-option" }, box, badgeIcon(box.value, 14), box.value)),
     saved,
     playerActions(player.username, { lobbyId, onChange: loadRecent }));
   row.addEventListener("change", async () => {
@@ -805,11 +805,11 @@ async function loadUser(username) {
       el("span", { id: "user-friend-error", className: "error", hidden: true }));
     const rows = [["Games", profile.games.map((g) => (g.rank ? `${g.game} (${g.rank})` : g.game)).join(", ")]];
     const earned = (profile.badges || []).filter((b) => b.count > 0);
-    rows.push(["Badges", earned.length ? earned.map((b) => `${b.badge} × ${b.count}`).join(", ") : "None yet"]);
+    rows.push(["Badges", earned.length ? el("span", { className: "badge-chips" }, ...earned.map(badgeChip)) : "None yet"]);
     if (profile.realName) rows.push(["Real name", profile.realName]);
     if (profile.dorm) rows.push(["Dorm", profile.dorm]);
     if (profile.majors && profile.majors.length) rows.push([profile.majors.length > 1 ? "Majors" : "Major", profile.majors.map(majorLabel).join(", ")]);
-    for (const [k, v] of rows) details.append(el("dt", { textContent: k }), el("dd", { textContent: v }));
+    for (const [k, v] of rows) details.append(el("dt", { textContent: k }), typeof v === "string" ? el("dd", { textContent: v }) : el("dd", {}, v));
   } catch {
     missing.hidden = false;
   }

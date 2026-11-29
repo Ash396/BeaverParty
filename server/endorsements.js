@@ -8,6 +8,18 @@ const { NotFoundError, ForbiddenError } = require("./lobbies");
 const blocks = require("./blocks");
 
 const BADGES = ["Good teammate", "Good comms", "Chill vibes"];
+// A badge's tier comes from how many different students gave it. Below
+// bronze it shows as a plain badge with its count.
+const TIERS = [
+  { tier: "gold", min: 25 },
+  { tier: "silver", min: 10 },
+  { tier: "bronze", min: 3 },
+];
+
+function tierFor(count) {
+  const t = TIERS.find((x) => count >= x.min);
+  return t ? t.tier : null;
+}
 const WINDOW_DAYS = 7;
 
 function anonIdOf(username) {
@@ -86,7 +98,10 @@ function counts(username) {
     SELECT badge, COUNT(DISTINCT from_anon_id) AS n FROM endorsements WHERE to_anon_id = ? GROUP BY badge
   `).all(anonId);
   const byBadge = new Map(rows.map((r) => [r.badge, Number(r.n)]));
-  return BADGES.map((badge) => ({ badge, count: byBadge.get(badge) || 0 }));
+  return BADGES.map((badge) => {
+    const count = byBadge.get(badge) || 0;
+    return { badge, count, tier: tierFor(count) };
+  });
 }
 
-module.exports = { BADGES, WINDOW_DAYS, pending, set, counts };
+module.exports = { BADGES, TIERS, WINDOW_DAYS, pending, set, counts, tierFor };

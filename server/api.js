@@ -216,7 +216,7 @@ async function handle(config, req, res, url) {
       });
       res.end(JSON.stringify({ deleted: true }));
     } else if (req.method === "GET" && p === "/api/endorsements") {
-      json(res, 200, { badges: endorsements.BADGES, lobbies: endorsements.pending(anonId) });
+      json(res, 200, { badges: endorsements.BADGES, tiers: endorsements.TIERS, lobbies: endorsements.pending(anonId) });
     } else if (req.method === "PUT" && endorseMatch) {
       const badges = endorsements.set(anonId, Number(endorseMatch[1]), body.username, body.badges);
       json(res, 200, { badges });

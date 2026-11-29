@@ -23,6 +23,7 @@
   --highlight: var(--gold);
   /* Player colors in chat, from the palette */
   --p0: var(--mint); --p1: var(--gold); --p2: var(--tomato); --p3: #8A9BFF;
+  --bronze: #D08A4E; --silver: #C9CDD2; --gold-tier: var(--gold);
   --font: -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif;
   color-scheme: dark;
 }
@@ -37,6 +38,7 @@
   --danger: #C23D22;      /* Tomato, darkened to read on light */
   --highlight: #8A5E00;
   --p0: #007A45; --p1: #8A5E00; --p2: #C23D22; --p3: #3049D9;
+  --bronze: #9A5B26; --silver: #6E747B; --gold-tier: #B07C00;
   color-scheme: light;
 }
 
@@ -264,3 +266,16 @@ dialog.dialog h2 { margin: 0.75rem 0 0.25rem; overflow-wrap: anywhere; }
 @media (hover: none) { .chat-log .report-msg { opacity: 1; } }
 .chat-log.saved p.flagged { outline: 2px solid var(--danger); outline-offset: 1px; border-radius: 4px; }
 #report-message { margin: 0.5rem 0; padding: 0.4rem 0.6rem; border-left: 3px solid var(--danger); background: var(--bg); overflow-wrap: anywhere; }
+
+/* Endorsement badges: pixel icon, name, and tier. Tier colors are the
+   icon and border; the text stays readable in both themes. */
+.badge-chips { display: inline-flex; flex-wrap: wrap; gap: 0.4rem; }
+.badge-chip { display: inline-flex; align-items: center; gap: 0.35rem; padding: 0.15rem 0.6rem 0.15rem 0.45rem; border-radius: 999px; border: 1px solid var(--border); background: var(--surface-2); font-size: 0.85rem; }
+.badge-chip .badge-count { color: var(--muted); font-size: 0.78rem; }
+.badge-chip .badge-icon { color: var(--muted); flex: none; }
+.badge-chip.bronze { border-color: var(--bronze); } .badge-chip.bronze .badge-icon { color: var(--bronze); }
+.badge-chip.silver { border-color: var(--silver); } .badge-chip.silver .badge-icon { color: var(--silver); }
+.badge-chip.gold { border-color: var(--gold-tier); } .badge-chip.gold .badge-icon { color: var(--gold-tier); }
+.badge-chip.gold { box-shadow: 0 0 0 1px var(--gold-tier) inset; }
+.endorse-option { display: inline-flex; align-items: center; gap: 0.3rem; }
+.endorse-option .badge-icon { color: var(--highlight); }

@@ -129,6 +129,10 @@
             <legend>Games you play <span class="muted">(always shown)</span></legend>
             <p class="muted small">Rank is optional and shown on your profile. In-game name is only shown to people in your lobbies for that game.</p>
             <div id="game-list"></div>
+            <label class="other-games">Other games you play <span class="muted">(only you can see these)</span>
+              <input name="otherGames" maxlength="130" placeholder="e.g. Hollow Knight, Celeste">
+            </label>
+            <p class="muted small">Separate up to 3 games with commas. Once 5 students name the same game, moderators can add it to the list above, and it's added to your profile.</p>
           </fieldset>
           <fieldset>
             <legend>Optional <span class="muted">(leave blank to hide)</span></legend>
@@ -237,6 +241,10 @@
         <p class="small muted">Appeals of bans you issued go to the other moderators. Deciding deletes the appeal text.</p>
         <div id="mod-appeals"></div>
         <p id="mod-appeals-empty" class="muted" hidden>No open appeals.</p>
+        <h2>Suggested games <span id="mod-games-count" class="badge"></span></h2>
+        <p class="small muted">Games that at least 5 students typed under "Other games." You see only the name and how many students, never who. Adding one puts it in the list and on those students' profiles.</p>
+        <ul id="mod-games" class="plain-list"></ul>
+        <p id="mod-games-empty" class="small muted" hidden>No suggested games.</p>
         <h2>Banned players</h2>
         <ul id="mod-banned" class="plain-list"></ul>
         <p id="mod-banned-empty" class="small muted" hidden>Nobody is banned.</p>

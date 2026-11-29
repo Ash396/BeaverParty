@@ -79,6 +79,7 @@ async function loadProfile() {
   document.getElementById("delete-error").hidden = true;
   document.getElementById("delete-form").reset();
 
+  form.elements.otherGames.value = profile && profile.otherGames ? profile.otherGames.join(", ") : "";
   form.elements.username.value = profile ? profile.username : "";
   form.elements.realName.value = (profile && profile.realName) || "";
   dorm.value = (profile && profile.dorm) || "";
@@ -181,6 +182,7 @@ async function saveProfile(acknowledgeRisk) {
       majors: [...pickedMajorsOrder],
       avatar: avatarChoice,
       games,
+      otherGames: form.elements.otherGames.value.split(",").map((s) => s.trim()).filter(Boolean),
       acknowledgeRisk,
     });
     const firstTime = !me.username;
@@ -837,6 +839,20 @@ async function loadModeration() {
   document.getElementById("mod-appeal-count").textContent = data.appeals.length;
   document.getElementById("mod-appeals-empty").hidden = data.appeals.length > 0;
   document.getElementById("mod-appeals").replaceChildren(...data.appeals.map(appealCard));
+
+  document.getElementById("mod-games-count").textContent = data.gameSuggestions.length;
+  document.getElementById("mod-games-empty").hidden = data.gameSuggestions.length > 0;
+  document.getElementById("mod-games").replaceChildren(...data.gameSuggestions.map((g) => {
+    const name = el("input", { type: "text", value: g.name, maxLength: 40, ariaLabel: "Name to add it as" });
+    const add = el("button", { type: "button", className: "small-button", textContent: "Add to list" });
+    const dismiss = el("button", { type: "button", className: "secondary small-button", textContent: "Dismiss" });
+    const act = (path, body) => async () => {
+      try { await api("POST", path, body()); catalog = await api("GET", "/api/catalog"); loadModeration(); } catch (err) { showError("mod-error", err); }
+    };
+    add.addEventListener("click", act("/api/moderation/games/add", () => ({ key: g.key, name: name.value })));
+    dismiss.addEventListener("click", act("/api/moderation/games/dismiss", () => ({ key: g.key })));
+    return el("li", { className: "game-suggestion" }, name, el("span", { className: "muted small", textContent: `${plural(g.students, "student")}` }), add, dismiss);
+  }));
 
   document.getElementById("mod-banned-empty").hidden = data.banned.length > 0;
   document.getElementById("mod-banned").replaceChildren(...data.banned.map((username) => {

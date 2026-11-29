@@ -2,7 +2,8 @@
 //   GET /api/catalog            -> games, dorms, and majors to choose from
 //   GET /api/profile            -> your own profile (or null)
 //   PUT /api/profile            -> create or update your profile; 409 with a warning if the
-//                                  opt-in fields could identify you (resend with acknowledgeRisk)
+//                                  opt-in fields could identify you (resend with acknowledgeRisk);
+//                                  otherGames: up to 3 unlisted games, seen only by you
 //   GET /api/profiles/:username -> another student's public profile
 //   GET  /api/lobbies?game=&vibe=&voice=&rank=&open=  -> open lobbies (+ your current lobby id)
 //   POST /api/lobbies                     -> create a lobby (with startsAt: schedule it)
@@ -33,6 +34,8 @@
 //   POST /api/moderation/reports/:id      -> {action: dismiss | warn | ban}
 //   POST /api/moderation/unban            -> {username}
 //   POST /api/moderation/appeals/:id      -> {action: lift | keep}
+//   POST /api/moderation/games/add        -> {key, name} add a suggested game to the list
+//   POST /api/moderation/games/dismiss    -> {key} leave a suggested game off the list
 // Banned students only (with the appeal cookie set at sign-in, not a session):
 //   GET  /api/appeal                      -> their ban and appeal status
 //   POST /api/appeal                      -> {text} appeal the ban, once per ban
@@ -58,6 +61,7 @@ presence.setListener((anonId, online) => {
 const friends = require("./friends");
 const moderation = require("./moderation");
 const appeals = require("./appeals");
+const games = require("./games");
 const { unsign, parseCookies } = require("./session");
 const { currentAnonId } = require("./auth");
 
@@ -140,9 +144,13 @@ async function handle(config, req, res, url) {
         avatarColors: AVATAR_COLORS, avatarItems: AVATAR_ITEMS, reportReasons: moderation.REASONS,
       });
     } else if (req.method === "GET" && p === "/api/profile") {
-      json(res, 200, { profile: profiles.getOwn(anonId) });
+      const own = profiles.getOwn(anonId);
+      json(res, 200, { profile: own && { ...own, otherGames: games.own(anonId) } });
     } else if (req.method === "PUT" && p === "/api/profile") {
-      json(res, 200, { profile: profiles.save(anonId, body, { k: config.reidK, acknowledged: Boolean(body && body.acknowledgeRisk === true) }) });
+      const otherGames = games.clean(body && body.otherGames);
+      const saved = profiles.save(anonId, body, { k: config.reidK, acknowledged: Boolean(body && body.acknowledgeRisk === true) });
+      games.setOwn(anonId, otherGames);
+      json(res, 200, { profile: { ...saved, otherGames: games.own(anonId) } });
     } else if (req.method === "GET" && p.startsWith("/api/profiles/")) {
       const profile = profiles.getPublic(decodeURIComponent(p.slice("/api/profiles/".length)));
       if (profile) {
@@ -281,6 +289,7 @@ async function handle(config, req, res, url) {
         history: [...moderation.history(anonId), ...appeals.history()]
           .sort((x, y) => String(y.resolvedAt).localeCompare(String(x.resolvedAt))).slice(0, 30),
         appeals: appeals.queue(anonId),
+        gameSuggestions: games.suggestions(anonId),
       });
     } else if (req.method === "POST" && reportMatch) {
       const banned = moderation.resolve(anonId, Number(reportMatch[1]), body.action);
@@ -288,6 +297,13 @@ async function handle(config, req, res, url) {
         events.kickEverywhere(banned);
         events.publish("lobbies", "changed");
       }
+      json(res, 200, { ok: true });
+    } else if (req.method === "POST" && p === "/api/moderation/games/add") {
+      games.add(anonId, body.key, body.name);
+      events.publish("lobbies", "changed");
+      json(res, 200, { ok: true });
+    } else if (req.method === "POST" && p === "/api/moderation/games/dismiss") {
+      games.dismiss(anonId, body.key);
       json(res, 200, { ok: true });
     } else if (req.method === "POST" && appealMatch) {
       appeals.decide(anonId, Number(appealMatch[1]), body.action);

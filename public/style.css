@@ -279,3 +279,8 @@ dialog.dialog h2 { margin: 0.75rem 0 0.25rem; overflow-wrap: anywhere; }
 .badge-chip.gold { box-shadow: 0 0 0 1px var(--gold-tier) inset; }
 .endorse-option { display: inline-flex; align-items: center; gap: 0.3rem; }
 .endorse-option .badge-icon { color: var(--highlight); }
+
+.other-games { display: block; margin-top: 0.75rem; }
+.other-games input { width: 100%; }
+.game-suggestion { display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; }
+.game-suggestion input { max-width: 16rem; }

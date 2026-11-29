@@ -10,6 +10,7 @@ const accounts = require("./accounts");
 const profiles = require("./profiles");
 const friends = require("./friends");
 const moderation = require("./moderation");
+const appeals = require("./appeals");
 const { sign, unsign, parseCookies, cookie } = require("./session");
 const { computeAnonId } = require("./keyservice");
 
@@ -64,7 +65,14 @@ async function decide(config, person) {
   const anonId = await anonIdFor(config, person.email);
   const existing = accounts.find(anonId);
   if (existing && existing.banned) {
-    return { location: "/banned.html", cookies: [], result: "refused: banned", anonId };
+    // No session, only a short-lived cookie for the appeal form.
+    const appeal = sign(config.sessionSecret, { appealAnonId: anonId, exp: Date.now() + appeals.APPEAL_TTL_SECONDS * 1000 });
+    return {
+      location: "/banned.html",
+      cookies: [cookie(appeals.APPEAL_COOKIE, appeal, { maxAgeSeconds: appeals.APPEAL_TTL_SECONDS, secure: config.secureCookies, path: "/api/appeal" })],
+      result: "refused: banned",
+      anonId,
+    };
   }
   accounts.findOrCreate(anonId);
   const maxAgeSeconds = Math.round(config.sessionDays * 24 * 3600);

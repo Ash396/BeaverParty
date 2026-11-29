@@ -4,6 +4,7 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const { DatabaseSync } = require("node:sqlite");
+const catalog = require("./catalog");
 
 // Each entry runs once, in order. To change the schema, add a new entry at
 // the end; never edit one that has already shipped.
@@ -248,6 +249,42 @@ const MIGRATIONS = [
   ALTER TABLE reports ADD COLUMN reporter_seen INTEGER NOT NULL DEFAULT 0;
   UPDATE reports SET reporter_seen = 1 WHERE status = 'resolved';
   `,
+  // 13: ban appeals (see appeals.js). One per ban; the text is deleted
+  // once a moderator decides.
+  `
+  CREATE TABLE appeals (
+    id         INTEGER PRIMARY KEY,
+    anon_id    TEXT NOT NULL REFERENCES accounts(anon_id) ON DELETE CASCADE,
+    text       TEXT,
+    banned_by  TEXT,
+    status     TEXT NOT NULL DEFAULT 'open',
+    created_at TEXT NOT NULL DEFAULT (datetime('now')),
+    decided_at TEXT,
+    decided_by TEXT
+  );
+  CREATE INDEX appeals_status ON appeals(status, created_at);
+  CREATE INDEX appeals_anon ON appeals(anon_id, created_at);
+  `,
+  // 14: games students typed under "Other" (only they and, once 5 students
+  // name the same game, moderators see them), and games moderators added
+  // to the list or dismissed (see games.js).
+  `
+  CREATE TABLE game_suggestions (
+    anon_id    TEXT NOT NULL REFERENCES accounts(anon_id) ON DELETE CASCADE,
+    name_key   TEXT NOT NULL,
+    name       TEXT NOT NULL,
+    created_at TEXT NOT NULL DEFAULT (datetime('now')),
+    PRIMARY KEY (anon_id, name_key)
+  );
+  CREATE INDEX game_suggestions_key ON game_suggestions(name_key);
+  CREATE TABLE game_decisions (
+    name_key   TEXT PRIMARY KEY,
+    name       TEXT NOT NULL,
+    decision   TEXT NOT NULL,
+    decided_by TEXT,
+    decided_at TEXT NOT NULL DEFAULT (datetime('now'))
+  );
+  `,
 ];
 
 let db = null;
@@ -258,6 +295,7 @@ function open(dbPath) {
   db = new DatabaseSync(dbPath);
   db.exec("PRAGMA foreign_keys = ON; PRAGMA journal_mode = WAL;");
   migrate(db);
+  catalog.setAddedGames(db.prepare("SELECT name FROM game_decisions WHERE decision = 'added' ORDER BY decided_at, name").all().map((r) => r.name));
   return db;
 }
 

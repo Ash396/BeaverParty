@@ -87,9 +87,9 @@ test("profiles count different students, not repeat games with the same friend",
 
   const { body } = await call("out", "GET", "/api/profiles/user_bob");
   assert.deepEqual(body.profile.badges, [
-    { badge: "Good teammate", count: 1 },
-    { badge: "Good comms", count: 2 },
-    { badge: "Chill vibes", count: 0 },
+    { badge: "Good teammate", count: 1, tier: null },
+    { badge: "Good comms", count: 2, tier: null },
+    { badge: "Chill vibes", count: 0, tier: null },
   ]);
   assert.ok(!JSON.stringify(body).includes("user_ann"), "givers are never shown");
 });
@@ -99,4 +99,10 @@ test("endorsing ends 7 days after the lobby closed", async () => {
   assert.equal((await endorse("ann", lobbyId, "host", ["Chill vibes"])).status, 400);
   const ids = (await call("ann", "GET", "/api/endorsements")).body.lobbies.map((l) => l.id);
   assert.ok(!ids.includes(lobbyId));
+});
+
+test("badge tiers: bronze at 3 different givers, silver at 10, gold at 25", () => {
+  const { tierFor } = require("../server/endorsements");
+  assert.deepEqual([0, 2, 3, 9, 10, 24, 25, 100].map(tierFor),
+    [null, null, "bronze", "bronze", "silver", "silver", "gold", "gold"]);
 });

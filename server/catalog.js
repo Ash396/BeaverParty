@@ -89,4 +89,12 @@ for (const d of DEPARTMENTS) {
 }
 for (const x of MAJOR_EXTRAS) MAJORS.set(x, null);
 
-module.exports = { GAMES, DORMS, MAJORS, DEPARTMENTS, MAJOR_EXTRAS, MAX_MAJORS, AVATAR_COLORS, AVATAR_ITEMS };
+// Games moderators added later from students' "Other" entries (games.js)
+// are appended to GAMES in place, so every module sees the same list.
+const BASE_GAMES = [...GAMES];
+function setAddedGames(names) {
+  GAMES.length = 0;
+  GAMES.push(...BASE_GAMES, ...names.filter((n) => !BASE_GAMES.includes(n)));
+}
+
+module.exports = { GAMES, BASE_GAMES, setAddedGames, DORMS, MAJORS, DEPARTMENTS, MAJOR_EXTRAS, MAX_MAJORS, AVATAR_COLORS, AVATAR_ITEMS };

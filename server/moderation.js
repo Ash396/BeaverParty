@@ -14,6 +14,9 @@
 //     student was warned or banned stays private to them.
 //   - The chat filter (chatfilter.js) files reports too, with no reporter.
 //     Repeat hits by the same student in the same lobby go into one report.
+// A report from a lobby can point at one message ("flagged"); it must be the
+// reported student's, and it is kept in the copy even if it's older than the
+// last 200 messages.
 // In the saved chat, the reported student is shown by username and everyone
 // else as "Player 1", "Player 2", ..., so the copy doesn't point at the
 // reporter or expose bystanders.
@@ -51,7 +54,7 @@ function wasIn(anonId, lobbyId) {
     .prepare("SELECT 1 FROM messages WHERE lobby_id = ? AND anon_id = ? LIMIT 1").get(lobbyId, anonId));
 }
 
-function snapshot(reportedId, username, lobby) {
+function snapshot(reportedId, username, lobby, flaggedId = null) {
   const conn = db.get();
   const games = conn.prepare("SELECT game, rank FROM profile_games WHERE anon_id = ? ORDER BY game")
     .all(reportedId).map((g) => ({ game: g.game, rank: g.rank }));
@@ -59,15 +62,19 @@ function snapshot(reportedId, username, lobby) {
   if (!lobby) return out;
   out.lobby = { game: lobby.game, createdAt: lobby.created_at, closedAt: lobby.closed_at };
   const rows = conn.prepare(`
-    SELECT anon_id, body, created_at FROM (
+    SELECT id, anon_id, body, created_at FROM (
       SELECT id, anon_id, body, created_at FROM messages WHERE lobby_id = ? ORDER BY id DESC LIMIT ?
     ) ORDER BY id
   `).all(lobby.id, SNAPSHOT_MESSAGES);
+  if (flaggedId && !rows.some((m) => m.id === flaggedId)) {
+    rows.unshift(conn.prepare("SELECT id, anon_id, body, created_at FROM messages WHERE id = ?").get(flaggedId));
+  }
   const names = new Map([[reportedId, username]]);
   for (const m of rows) {
     if (!names.has(m.anon_id)) names.set(m.anon_id, `Player ${names.size}`);
     out.messages.push({
       who: names.get(m.anon_id), reported: m.anon_id === reportedId, body: m.body, createdAt: m.created_at,
+      ...(m.id === flaggedId ? { flagged: true } : {}),
     });
   }
   return out;
@@ -98,6 +105,14 @@ function report(reporterId, input) {
   }
 
   const lobbyId = lobby ? lobby.id : null;
+  let flaggedId = null;
+  if (input.messageId !== undefined && input.messageId !== null && input.messageId !== "") {
+    const msg = lobby && conn.prepare("SELECT id, anon_id FROM messages WHERE id = ? AND lobby_id = ?")
+      .get(Number(input.messageId), lobby.id);
+    if (!msg) throw new ValidationError("That message isn't in this lobby's chat.");
+    if (msg.anon_id !== target.anon_id) throw new ValidationError("That message wasn't sent by this student.");
+    flaggedId = msg.id;
+  }
   const dup = conn.prepare(`
     SELECT 1 FROM reports WHERE status = 'open' AND reporter_anon_id = ? AND reported_anon_id = ? AND lobby_id IS ?
   `).get(reporterId, target.anon_id, lobbyId);
@@ -111,7 +126,7 @@ function report(reporterId, input) {
     INSERT INTO reports (reporter_anon_id, reported_anon_id, lobby_id, reason, details, snapshot)
     VALUES (?, ?, ?, ?, ?, ?)
   `).run(reporterId, target.anon_id, lobbyId, input.reason, details || null,
-    JSON.stringify(snapshot(target.anon_id, target.username, lobby)));
+    JSON.stringify(snapshot(target.anon_id, target.username, lobby, flaggedId)));
   return Number(lastInsertRowid);
 }
 
@@ -250,6 +265,7 @@ function unban(modId, username) {
     db.get().prepare("SELECT anon_id FROM profiles WHERE username = ?").get(username.trim());
   if (!row) throw new NotFoundError("No student with that username.");
   accounts.setBanned(row.anon_id, false);
+  return row.anon_id;
 }
 
 // Recently resolved reports, for moderators to keep each other accountable.

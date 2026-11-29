@@ -2,7 +2,8 @@
 //   GET /api/catalog            -> games, dorms, and majors to choose from
 //   GET /api/profile            -> your own profile (or null)
 //   PUT /api/profile            -> create or update your profile; 409 with a warning if the
-//                                  opt-in fields could identify you (resend with acknowledgeRisk)
+//                                  opt-in fields could identify you (resend with acknowledgeRisk);
+//                                  otherGames: up to 3 unlisted games, seen only by you
 //   GET /api/profiles/:username -> another student's public profile
 //   GET  /api/lobbies?game=&vibe=&voice=&rank=&open=  -> open lobbies (+ your current lobby id)
 //   POST /api/lobbies                     -> create a lobby (with startsAt: schedule it)
@@ -25,13 +26,19 @@
 //   POST /api/account/delete              -> {confirm: username} delete your account
 //   GET  /api/blocks                      -> usernames you've blocked
 //   PUT | DELETE /api/blocks/:username    -> block or unblock someone
-//   POST /api/reports                     -> {username, lobbyId?, reason, details?} report someone
+//   POST /api/reports                     -> {username, lobbyId?, messageId?, reason, details?} report someone
 //   POST /api/warnings/seen               -> dismiss the warning notice
 //   POST /api/reports/reviewed/seen       -> dismiss the "your report was reviewed" notice
 // Moderators only:
 //   GET  /api/moderation                  -> open reports, banned students, recent decisions
 //   POST /api/moderation/reports/:id      -> {action: dismiss | warn | ban}
 //   POST /api/moderation/unban            -> {username}
+//   POST /api/moderation/appeals/:id      -> {action: lift | keep}
+//   POST /api/moderation/games/add        -> {key, name} add a suggested game to the list
+//   POST /api/moderation/games/dismiss    -> {key} leave a suggested game off the list
+// Banned students only (with the appeal cookie set at sign-in, not a session):
+//   GET  /api/appeal                      -> their ban and appeal status
+//   POST /api/appeal                      -> {text} appeal the ban, once per ban
 const { GAMES, DORMS, DEPARTMENTS, MAJOR_EXTRAS, MAX_MAJORS, AVATAR_COLORS, AVATAR_ITEMS } = require("./catalog");
 const { deleteAccount } = require("./deletion");
 const { cookie } = require("./session");
@@ -53,6 +60,9 @@ presence.setListener((anonId, online) => {
 });
 const friends = require("./friends");
 const moderation = require("./moderation");
+const appeals = require("./appeals");
+const games = require("./games");
+const { unsign, parseCookies } = require("./session");
 const { currentAnonId } = require("./auth");
 
 const MAX_BODY = 16 * 1024;
@@ -80,10 +90,35 @@ async function readJson(req) {
   }
 }
 
+// The banned student's appeal page. It uses the short-lived appeal cookie
+// from sign-in, never a session, so a banned student can do nothing else.
+async function handleAppeal(config, req, res) {
+  const data = config.authEnabled && unsign(config.sessionSecret, parseCookies(req.headers.cookie)[appeals.APPEAL_COOKIE]);
+  if (!data || !data.appealAnonId) {
+    json(res, 401, { error: "Sign in again to see your ban or appeal it." });
+    return true;
+  }
+  try {
+    if (req.method === "GET") {
+      json(res, 200, appeals.status(data.appealAnonId));
+    } else if (req.method === "POST") {
+      appeals.submit(data.appealAnonId, await readJson(req));
+      json(res, 201, appeals.status(data.appealAnonId));
+    } else {
+      json(res, 405, { error: "Method not allowed." });
+    }
+  } catch (err) {
+    if (err instanceof profiles.ValidationError) json(res, 400, { error: err.message });
+    else throw err;
+  }
+  return true;
+}
+
 // Returns true if it handled the request.
 async function handle(config, req, res, url) {
   const p = url.pathname;
   if (!p.startsWith("/api/") || p === "/api/me" || p === "/api/health") return false;
+  if (p === "/api/appeal") return handleAppeal(config, req, res);
 
   const anonId = currentAnonId(config, req);
   if (!anonId) {
@@ -98,6 +133,7 @@ async function handle(config, req, res, url) {
     const endorseMatch = p.match(/^\/api\/lobbies\/(\d+)\/endorsements$/);
     const blockMatch = p.match(/^\/api\/blocks\/([^/]+)$/);
     const reportMatch = p.match(/^\/api\/moderation\/reports\/(\d+)$/);
+    const appealMatch = p.match(/^\/api\/moderation\/appeals\/(\d+)$/);
     const scheduledMatch = p.match(/^\/api\/scheduled\/(\d+)$/);
     const reserveMatch = p.match(/^\/api\/scheduled\/(\d+)\/reserve$/);
     const lobbyMatch = p.match(/^\/api\/lobbies\/(\d+)(?:\/(join|leave|close|messages))?$/);
@@ -108,9 +144,13 @@ async function handle(config, req, res, url) {
         avatarColors: AVATAR_COLORS, avatarItems: AVATAR_ITEMS, reportReasons: moderation.REASONS,
       });
     } else if (req.method === "GET" && p === "/api/profile") {
-      json(res, 200, { profile: profiles.getOwn(anonId) });
+      const own = profiles.getOwn(anonId);
+      json(res, 200, { profile: own && { ...own, otherGames: games.own(anonId) } });
     } else if (req.method === "PUT" && p === "/api/profile") {
-      json(res, 200, { profile: profiles.save(anonId, body, { k: config.reidK, acknowledged: Boolean(body && body.acknowledgeRisk === true) }) });
+      const otherGames = games.clean(body && body.otherGames);
+      const saved = profiles.save(anonId, body, { k: config.reidK, acknowledged: Boolean(body && body.acknowledgeRisk === true) });
+      games.setOwn(anonId, otherGames);
+      json(res, 200, { profile: { ...saved, otherGames: games.own(anonId) } });
     } else if (req.method === "GET" && p.startsWith("/api/profiles/")) {
       const profile = profiles.getPublic(decodeURIComponent(p.slice("/api/profiles/".length)));
       if (profile) {
@@ -216,7 +256,7 @@ async function handle(config, req, res, url) {
       });
       res.end(JSON.stringify({ deleted: true }));
     } else if (req.method === "GET" && p === "/api/endorsements") {
-      json(res, 200, { badges: endorsements.BADGES, lobbies: endorsements.pending(anonId) });
+      json(res, 200, { badges: endorsements.BADGES, tiers: endorsements.TIERS, lobbies: endorsements.pending(anonId) });
     } else if (req.method === "PUT" && endorseMatch) {
       const badges = endorsements.set(anonId, Number(endorseMatch[1]), body.username, body.badges);
       json(res, 200, { badges });
@@ -246,7 +286,10 @@ async function handle(config, req, res, url) {
       json(res, 200, {
         reports: moderation.queue(anonId),
         banned: moderation.bannedList(anonId),
-        history: moderation.history(anonId),
+        history: [...moderation.history(anonId), ...appeals.history()]
+          .sort((x, y) => String(y.resolvedAt).localeCompare(String(x.resolvedAt))).slice(0, 30),
+        appeals: appeals.queue(anonId),
+        gameSuggestions: games.suggestions(anonId),
       });
     } else if (req.method === "POST" && reportMatch) {
       const banned = moderation.resolve(anonId, Number(reportMatch[1]), body.action);
@@ -255,8 +298,18 @@ async function handle(config, req, res, url) {
         events.publish("lobbies", "changed");
       }
       json(res, 200, { ok: true });
+    } else if (req.method === "POST" && p === "/api/moderation/games/add") {
+      games.add(anonId, body.key, body.name);
+      events.publish("lobbies", "changed");
+      json(res, 200, { ok: true });
+    } else if (req.method === "POST" && p === "/api/moderation/games/dismiss") {
+      games.dismiss(anonId, body.key);
+      json(res, 200, { ok: true });
+    } else if (req.method === "POST" && appealMatch) {
+      appeals.decide(anonId, Number(appealMatch[1]), body.action);
+      json(res, 200, { ok: true });
     } else if (req.method === "POST" && p === "/api/moderation/unban") {
-      moderation.unban(anonId, body.username);
+      appeals.settleOnUnban(anonId, moderation.unban(anonId, body.username));
       json(res, 200, { banned: moderation.bannedList(anonId) });
     } else if (req.method === "GET" && p === "/api/events") {
       const channels = ["lobbies", `user:${anonId}`];

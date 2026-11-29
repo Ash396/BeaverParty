@@ -79,6 +79,7 @@ async function loadProfile() {
   document.getElementById("delete-error").hidden = true;
   document.getElementById("delete-form").reset();
 
+  form.elements.otherGames.value = profile && profile.otherGames ? profile.otherGames.join(", ") : "";
   form.elements.username.value = profile ? profile.username : "";
   form.elements.realName.value = (profile && profile.realName) || "";
   dorm.value = (profile && profile.dorm) || "";
@@ -181,6 +182,7 @@ async function saveProfile(acknowledgeRisk) {
       majors: [...pickedMajorsOrder],
       avatar: avatarChoice,
       games,
+      otherGames: form.elements.otherGames.value.split(",").map((s) => s.trim()).filter(Boolean),
       acknowledgeRisk,
     });
     const firstTime = !me.username;
@@ -262,15 +264,21 @@ function playerActions(username, { lobbyId = null, blocked = false, onChange } =
 
 let reportTarget = null;
 
-function openReport(username, lobbyId, onDone) {
-  reportTarget = { username, lobbyId, onDone };
+// `message` is the chat message being reported, if the student picked one.
+function openReport(username, lobbyId, onDone, message = null) {
+  reportTarget = { username, lobbyId, onDone, messageId: message ? message.id : null };
+  const quote = document.getElementById("report-message");
+  quote.hidden = !message;
+  quote.textContent = message ? `${username}: ${message.body}` : "";
   const form = document.getElementById("report-form");
   form.reset();
   const reasons = form.elements.reason;
   if (reasons.options.length === 1) for (const r of catalog.reportReasons) reasons.append(el("option", { value: r, textContent: r }));
   document.getElementById("report-name").textContent = username;
   document.getElementById("report-context").textContent = lobbyId
-    ? "A copy of this lobby's chat will be saved with the report."
+    ? (message
+      ? "Moderators will see this message highlighted, along with a copy of this lobby's chat."
+      : "A copy of this lobby's chat will be saved with the report. To point to one message, use Report next to it in the chat.")
     : "This reports their profile (for example, an offensive username). To report something said in chat, report them from the lobby.";
   showError("report-error", null);
   document.getElementById("report-dialog").showModal();
@@ -281,9 +289,9 @@ document.getElementById("report-cancel").addEventListener("click", () => documen
 document.getElementById("report-form").addEventListener("submit", async (event) => {
   event.preventDefault();
   const f = event.target.elements;
-  const { username, lobbyId, onDone } = reportTarget;
+  const { username, lobbyId, onDone, messageId } = reportTarget;
   try {
-    await api("POST", "/api/reports", { username, lobbyId, reason: f.reason.value, details: f.details.value });
+    await api("POST", "/api/reports", { username, lobbyId, messageId, reason: f.reason.value, details: f.details.value });
     if (f.alsoBlock.checked) await setBlocked(username, true);
     document.getElementById("report-dialog").close();
     alert(f.alsoBlock.checked
@@ -552,8 +560,17 @@ function addMessage(m) {
   log.append(el("p", { dataset: { id: m.id } },
     el("span", { className: `who ${playerColor(m.username)}`, textContent: m.username || "(deleted)" }),
     m.isModerator ? modBadge() : "", m.isModerator ? " " : "",
-    m.body, el("span", { className: "when", textContent: time })));
+    m.body, el("span", { className: "when", textContent: time }),
+    reportMessageButton(m)));
   log.scrollTop = log.scrollHeight;
+}
+
+// A small "Report" next to someone else's chat message.
+function reportMessageButton(m) {
+  if (!m.username || m.username === me.username) return "";
+  const b = el("button", { type: "button", className: "link-button report-msg", textContent: "Report", title: "Report this message" });
+  b.addEventListener("click", () => openReport(m.username, myLobbyId, renderMyLobby, m));
+  return b;
 }
 document.getElementById("chat-form").addEventListener("submit", async (event) => {
   event.preventDefault();
@@ -636,7 +653,7 @@ function endorseRow(lobbyId, player, badges) {
   const saved = el("span", { className: "muted small", textContent: "Saved", hidden: true });
   const row = el("div", { className: "endorse-row" },
     userLink(player.username),
-    ...boxes.map((box) => el("label", {}, box, box.value)),
+    ...boxes.map((box) => el("label", { className: "endorse-option" }, box, badgeIcon(box.value, 14), box.value)),
     saved,
     playerActions(player.username, { lobbyId, onChange: loadRecent }));
   row.addEventListener("change", async () => {
@@ -790,11 +807,11 @@ async function loadUser(username) {
       el("span", { id: "user-friend-error", className: "error", hidden: true }));
     const rows = [["Games", profile.games.map((g) => (g.rank ? `${g.game} (${g.rank})` : g.game)).join(", ")]];
     const earned = (profile.badges || []).filter((b) => b.count > 0);
-    rows.push(["Badges", earned.length ? earned.map((b) => `${b.badge} × ${b.count}`).join(", ") : "None yet"]);
+    rows.push(["Badges", earned.length ? el("span", { className: "badge-chips" }, ...earned.map(badgeChip)) : "None yet"]);
     if (profile.realName) rows.push(["Real name", profile.realName]);
     if (profile.dorm) rows.push(["Dorm", profile.dorm]);
     if (profile.majors && profile.majors.length) rows.push([profile.majors.length > 1 ? "Majors" : "Major", profile.majors.map(majorLabel).join(", ")]);
-    for (const [k, v] of rows) details.append(el("dt", { textContent: k }), el("dd", { textContent: v }));
+    for (const [k, v] of rows) details.append(el("dt", { textContent: k }), typeof v === "string" ? el("dd", { textContent: v }) : el("dd", {}, v));
   } catch {
     missing.hidden = false;
   }
@@ -819,6 +836,24 @@ async function loadModeration() {
   document.getElementById("mod-empty").hidden = data.reports.length > 0;
   document.getElementById("mod-reports").replaceChildren(...data.reports.map(reportCard));
 
+  document.getElementById("mod-appeal-count").textContent = data.appeals.length;
+  document.getElementById("mod-appeals-empty").hidden = data.appeals.length > 0;
+  document.getElementById("mod-appeals").replaceChildren(...data.appeals.map(appealCard));
+
+  document.getElementById("mod-games-count").textContent = data.gameSuggestions.length;
+  document.getElementById("mod-games-empty").hidden = data.gameSuggestions.length > 0;
+  document.getElementById("mod-games").replaceChildren(...data.gameSuggestions.map((g) => {
+    const name = el("input", { type: "text", value: g.name, maxLength: 40, ariaLabel: "Name to add it as" });
+    const add = el("button", { type: "button", className: "small-button", textContent: "Add to list" });
+    const dismiss = el("button", { type: "button", className: "secondary small-button", textContent: "Dismiss" });
+    const act = (path, body) => async () => {
+      try { await api("POST", path, body()); catalog = await api("GET", "/api/catalog"); loadModeration(); } catch (err) { showError("mod-error", err); }
+    };
+    add.addEventListener("click", act("/api/moderation/games/add", () => ({ key: g.key, name: name.value })));
+    dismiss.addEventListener("click", act("/api/moderation/games/dismiss", () => ({ key: g.key })));
+    return el("li", { className: "game-suggestion" }, name, el("span", { className: "muted small", textContent: `${plural(g.students, "student")}` }), add, dismiss);
+  }));
+
   document.getElementById("mod-banned-empty").hidden = data.banned.length > 0;
   document.getElementById("mod-banned").replaceChildren(...data.banned.map((username) => {
     const lift = el("button", { type: "button", className: "secondary small-button", textContent: "Lift ban" });
@@ -833,6 +868,27 @@ async function loadModeration() {
   const head = el("tr", {}, ...["When", "Reason", "Decision", "Moderator"].map((h) => el("th", { textContent: h })));
   document.getElementById("mod-history").replaceChildren(head, ...data.history.map((h) =>
     el("tr", {}, ...[shortDate(h.resolvedAt), h.reason, h.action, h.moderator || "(former moderator)"].map((v) => el("td", { textContent: v })))));
+}
+
+function appealCard(a) {
+  const card = el("div", { className: "lobby-card report-card" },
+    el("p", {}, el("span", { className: "badge", textContent: "Appeal" }), " ", el("span", { className: "muted small", textContent: shortDate(a.createdAt) })),
+    el("h3", { textContent: a.username }),
+    el("p", { className: "small muted", textContent: [
+      a.bannedAt ? `Banned ${shortDate(a.bannedAt)}` : "Banned",
+      a.reasons.length ? `for ${a.reasons.join(", ")}` : "",
+      a.pastWarnings ? `· warned ${plural(a.pastWarnings, "time")} before` : "",
+    ].filter(Boolean).join(" ") }),
+    el("blockquote", { textContent: a.text }));
+  const buttons = [["lift", "Lift ban", ""], ["keep", "Keep ban", "secondary"]].map(([action, label, cls]) => {
+    const b = el("button", { type: "button", className: cls, textContent: label });
+    b.addEventListener("click", async () => {
+      try { await api("POST", `/api/moderation/appeals/${a.id}`, { action }); loadModeration(); } catch (err) { showError("mod-error", err); }
+    });
+    return b;
+  });
+  card.append(el("p", { className: "actions" }, ...buttons));
+  return card;
 }
 
 function reportCard(r) {
@@ -860,12 +916,15 @@ function reportCard(r) {
     const log = el("div", { className: "chat-log saved" });
     if (!r.messages.length) log.append(el("p", { className: "muted", textContent: "No chat messages." }));
     for (const m of r.messages) {
-      log.append(el("p", { className: [m.reported ? "reported" : "", m.blocked ? "blocked" : ""].join(" ").trim() },
+      log.append(el("p", { className: [m.reported ? "reported" : "", m.blocked ? "blocked" : "", m.flagged ? "flagged" : ""].join(" ").trim() },
+        m.flagged ? el("span", { className: "badge", textContent: "Reported message" }) : "", m.flagged ? " " : "",
         el("span", { className: `who ${m.reported ? "p2" : "p3"}`, textContent: m.who }),
         m.blocked ? el("span", { className: "badge", textContent: "Blocked" }) : "", m.blocked ? " " : "", m.body,
         el("span", { className: "when", textContent: shortDate(m.createdAt) })));
     }
     card.append(log);
+    const flagged = log.querySelector("p.flagged");
+    if (flagged) requestAnimationFrame(() => { log.scrollTop = flagged.offsetTop - log.offsetTop - 40; });
   } else {
     card.append(el("p", { className: "small muted", textContent: "Profile report (no lobby chat)." }));
   }

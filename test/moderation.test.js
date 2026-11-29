@@ -311,3 +311,88 @@ test("phone numbers and emails are blocked but not queued", async () => {
   }
   assert.equal((await call("mod", "GET", "/api/moderation")).body.reports.length, before);
 });
+
+test("a report can point to one message, which must be the reported student's", async () => {
+  for (const id of ["eve", "fay"]) {
+    accounts.findOrCreate(id);
+    profiles.save(id, { username: `user_${id}`, games: [{ game: "Minecraft" }] });
+  }
+  const lobby = await newLobby("eve");
+  await call("fay", "POST", `/api/lobbies/${lobby}/join`);
+  await call("fay", "POST", `/api/lobbies/${lobby}/messages`, { body: "first thing" });
+  await call("eve", "POST", `/api/lobbies/${lobby}/messages`, { body: "hey" });
+  for (let i = 0; i < 3; i++) await call("fay", "POST", `/api/lobbies/${lobby}/messages`, { body: `later ${i}` });
+  const idOf = (body) => db.get().prepare("SELECT id FROM messages WHERE lobby_id = ? AND body = ?").get(lobby, body).id;
+  const send = (messageId) => call("eve", "POST", "/api/reports", { username: "user_fay", lobbyId: lobby, messageId, reason: "Other" });
+  assert.equal((await send(idOf("hey"))).status, 400); // eve's own message, not fay's
+  assert.equal((await send(999999)).status, 400);
+  assert.equal((await send(idOf("first thing"))).status, 201);
+  const r = (await call("mod", "GET", "/api/moderation")).body.reports.find((x) => x.username === "user_fay" && x.lobby);
+  const flagged = r.messages.filter((m) => m.flagged);
+  assert.deepEqual(flagged.map((m) => [m.who, m.body]), [["user_fay", "first thing"]]);
+  await call("mod", "POST", `/api/moderation/reports/${r.id}`, { action: "dismiss" });
+  await call("eve", "POST", `/api/lobbies/${lobby}/leave`);
+});
+
+// ---- Appeals ----
+
+const appealCookie = (id) => `bp_appeal=${sign("secret", { appealAnonId: id, exp: Date.now() + 60_000 })}`;
+async function appealCall(anonId, method, body) {
+  const headers = anonId ? { Cookie: appealCookie(anonId) } : {};
+  if (method !== "GET") headers["Content-Type"] = "application/json";
+  const res = await fetch(`${base}/api/appeal`, { method, headers, body: method === "GET" ? undefined : JSON.stringify(body || {}) });
+  return { status: res.status, body: await res.json() };
+}
+async function banBy(modId, id) {
+  accounts.findOrCreate(id);
+  profiles.save(id, { username: `user_${id}`, games: [{ game: "Minecraft" }] });
+  await call("ann", "POST", "/api/reports", { username: `user_${id}`, reason: "Offensive username or profile" });
+  const r = (await call(modId, "GET", "/api/moderation")).body.reports.find((x) => x.username === `user_${id}`);
+  await call(modId, "POST", `/api/moderation/reports/${r.id}`, { action: "ban" });
+}
+
+test("a banned student can appeal once, and the banning moderator can't decide it", async () => {
+  await banBy("mod", "gus");
+  assert.equal((await appealCall(null, "GET")).status, 401);
+  assert.equal((await call("gus", "GET", "/api/lobbies")).status, 401); // still no session
+  const before = (await appealCall("gus", "GET")).body;
+  assert.equal(before.banned, true);
+  assert.equal(before.canAppeal, true);
+  assert.deepEqual(before.reasons, ["Offensive username or profile"]);
+  assert.equal((await appealCall("gus", "POST", { text: "  " })).status, 400);
+  const sent = await appealCall("gus", "POST", { text: "It was a joke name, I've changed it." });
+  assert.equal(sent.status, 201);
+  assert.equal(sent.body.appeal.status, "open");
+  assert.equal((await appealCall("gus", "POST", { text: "again" })).status, 400);
+
+  assert.equal((await call("mod", "GET", "/api/moderation")).body.appeals.length, 0); // mod issued the ban
+  const [a] = (await call("mod2", "GET", "/api/moderation")).body.appeals;
+  assert.equal(a.username, "user_gus");
+  assert.equal(a.text, "It was a joke name, I've changed it.");
+  assert.equal((await call("mod", "POST", `/api/moderation/appeals/${a.id}`, { action: "lift" })).status, 403);
+  assert.equal((await call("ann", "POST", `/api/moderation/appeals/${a.id}`, { action: "lift" })).status, 403);
+  assert.equal((await call("mod2", "POST", `/api/moderation/appeals/${a.id}`, { action: "keep" })).status, 200);
+
+  const after = (await appealCall("gus", "GET")).body;
+  assert.equal(after.appeal.status, "upheld");
+  assert.equal(after.canAppeal, false);
+  assert.equal(db.get().prepare("SELECT text FROM appeals WHERE id = ?").get(a.id).text, null);
+  const { history } = (await call("mod", "GET", "/api/moderation")).body;
+  const decision = history.find((h) => h.reason === "Ban appeal");
+  assert.deepEqual([decision.action, decision.moderator], ["ban kept", "user_mod2"]);
+});
+
+test("lifting a ban on appeal lets them sign in again; lifting it directly settles the appeal", async () => {
+  await banBy("mod", "hal");
+  await appealCall("hal", "POST", { text: "Please reconsider." });
+  const [a] = (await call("mod2", "GET", "/api/moderation")).body.appeals;
+  await call("mod2", "POST", `/api/moderation/appeals/${a.id}`, { action: "lift" });
+  assert.equal(accounts.find("hal").banned, false);
+  assert.equal((await appealCall("hal", "GET")).body.banned, false);
+
+  await banBy("mod", "ivy");
+  await appealCall("ivy", "POST", { text: "Sorry." });
+  await call("mod2", "POST", "/api/moderation/unban", { username: "user_ivy" });
+  assert.equal((await call("mod2", "GET", "/api/moderation")).body.appeals.length, 0);
+  assert.equal(db.get().prepare("SELECT status FROM appeals WHERE anon_id = 'ivy'").get().status, "lifted");
+});

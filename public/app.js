@@ -286,7 +286,9 @@ document.getElementById("report-form").addEventListener("submit", async (event) 
     await api("POST", "/api/reports", { username, lobbyId, reason: f.reason.value, details: f.details.value });
     if (f.alsoBlock.checked) await setBlocked(username, true);
     document.getElementById("report-dialog").close();
-    alert("Thanks. A moderator will look at your report.");
+    alert(f.alsoBlock.checked
+      ? "Thanks. A moderator will look at your report, and you'll be told when it's been reviewed. You've also blocked them."
+      : "Thanks. A moderator will look at your report, and you'll be told when it's been reviewed. If you don't feel safe around this player, you can block them from their profile or a lobby.");
     if (onDone) onDone();
   } catch (err) { showError("report-error", err); }
 });
@@ -896,6 +898,20 @@ document.getElementById("warning-ok").addEventListener("click", async () => {
   showWarning(null);
 });
 
+// The "your report was reviewed" notice. It never says what was decided.
+function showReviewed(count) {
+  const box = document.getElementById("reviewed");
+  box.hidden = !count;
+  if (count) document.getElementById("reviewed-text").textContent = count === 1
+    ? "A moderator reviewed your report. Thank you for letting us know."
+    : `A moderator reviewed ${count} of your reports. Thank you for letting us know.`;
+}
+
+document.getElementById("reviewed-ok").addEventListener("click", async () => {
+  await api("POST", "/api/reports/reviewed/seen");
+  showReviewed(0);
+});
+
 // ---- Start ----
 
 fetch("/api/me")
@@ -905,6 +921,7 @@ fetch("/api/me")
     me = data;
     document.getElementById("nav-moderation").hidden = !me.isModerator;
     showWarning(me.warning);
+    showReviewed(me.reportsReviewed);
     return api("GET", "/api/catalog").then((c) => {
       catalog = c;
       showPage();

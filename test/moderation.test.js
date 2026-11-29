@@ -212,6 +212,23 @@ test("a warning shows once on the student's next visit", async () => {
   assert.equal(after.warning, null);
 });
 
+test("a reporter is told their report was reviewed, but not the outcome", async () => {
+  const me = (id) => fetch(`${base}/api/me`, { headers: { Cookie: cookieFor(id) } }).then((x) => x.json());
+  await call("bob", "POST", "/api/reports/reviewed/seen"); // clear anything from earlier tests
+  await call("bob", "POST", "/api/reports", { username: "user_dan", reason: "Spam or scams" });
+  assert.equal((await me("bob")).reportsReviewed, 0); // still open
+  const r = (await call("mod", "GET", "/api/moderation")).body.reports.find((x) => x.username === "user_dan");
+  await call("mod", "POST", `/api/moderation/reports/${r.id}`, { action: "warn" });
+  const after = await me("bob");
+  assert.equal(after.reportsReviewed, 1);
+  assert.ok(!JSON.stringify(after).includes("warned"), "the outcome is never shared");
+  assert.equal(after.warning, null);
+  assert.equal((await me("dan")).reportsReviewed, 0); // only the reporter is told
+  await call("bob", "POST", "/api/reports/reviewed/seen");
+  assert.equal((await me("bob")).reportsReviewed, 0);
+  await call("dan", "POST", "/api/warnings/seen");
+});
+
 test("a ban signs them out, hides their profile, resolves their reports, and can be lifted", async () => {
   const id = await newLobby("bob");
   await call("cat", "POST", `/api/lobbies/${id}/join`);

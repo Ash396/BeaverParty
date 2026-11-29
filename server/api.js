@@ -27,6 +27,7 @@
 //   PUT | DELETE /api/blocks/:username    -> block or unblock someone
 //   POST /api/reports                     -> {username, lobbyId?, reason, details?} report someone
 //   POST /api/warnings/seen               -> dismiss the warning notice
+//   POST /api/reports/reviewed/seen       -> dismiss the "your report was reviewed" notice
 // Moderators only:
 //   GET  /api/moderation                  -> open reports, banned students, recent decisions
 //   POST /api/moderation/reports/:id      -> {action: dismiss | warn | ban}
@@ -235,6 +236,9 @@ async function handle(config, req, res, url) {
     } else if (req.method === "POST" && p === "/api/reports") {
       moderation.report(anonId, body);
       json(res, 201, { reported: true });
+    } else if (req.method === "POST" && p === "/api/reports/reviewed/seen") {
+      moderation.ackReviewed(anonId);
+      json(res, 200, { ok: true });
     } else if (req.method === "POST" && p === "/api/warnings/seen") {
       moderation.ackWarnings(anonId);
       json(res, 200, { ok: true });

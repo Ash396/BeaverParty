@@ -242,6 +242,12 @@ const MIGRATIONS = [
   );
   CREATE INDEX lobby_holds_anon ON lobby_holds(anon_id);
   `,
+  // 12: tell reporters their report was reviewed (never the outcome).
+  // Reports resolved before this migration count as already seen.
+  `
+  ALTER TABLE reports ADD COLUMN reporter_seen INTEGER NOT NULL DEFAULT 0;
+  UPDATE reports SET reporter_seen = 1 WHERE status = 'resolved';
+  `,
 ];
 
 let db = null;

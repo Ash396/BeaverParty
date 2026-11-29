@@ -33,6 +33,11 @@
         <p class="small">Please follow the community rules. Another problem can lead to a ban.</p>
         <p><button type="button" id="warning-ok">OK</button></p>
       </div>
+      <div id="reviewed" class="notice" role="status" hidden>
+        <p><strong id="reviewed-text"></strong></p>
+        <p class="small">To keep things private for everyone, we don't share what was decided. If you still feel unsafe, you can block them from their profile or a lobby, and they won't be told.</p>
+        <p><button type="button" id="reviewed-ok">OK</button></p>
+      </div>
       <!-- One section per page; app.js shows the one named in the URL after #. -->
       <div data-page="lobbies">
         <!-- Shown while you're in a lobby -->
@@ -247,6 +252,7 @@
         <textarea name="details" maxlength="500" rows="3"></textarea>
       </label>
       <label class="inline"><input type="checkbox" name="alsoBlock"> Also block them</label>
+      <p class="small muted">Blocking works right away, before a moderator reviews your report: you won't see each other's lobbies or chat, and they won't be told.</p>
       <p class="small muted">They won't know who reported them, and neither will moderators. Moderators see their username and a copy of the lobby chat, which is deleted once the report is resolved.</p>
       <p id="report-error" class="error" hidden></p>
       <p><button type="submit" value="send">Send report</button> <button type="button" id="report-cancel" class="secondary">Cancel</button></p>

@@ -9,6 +9,9 @@
 //     so renaming or chat expiry can't erase the evidence. The copy is
 //     deleted when the report is resolved; only the reason, outcome, and
 //     who resolved it are kept, so repeat problems can be counted.
+//   - When a report is resolved, the reporter is told it was reviewed the
+//     next time they open the app, but never the outcome: whether the other
+//     student was warned or banned stays private to them.
 //   - The chat filter (chatfilter.js) files reports too, with no reporter.
 //     Repeat hits by the same student in the same lobby go into one report.
 // In the saved chat, the reported student is shown by username and everyone
@@ -272,6 +275,20 @@ function ackWarnings(anonId) {
   db.get().prepare("UPDATE warnings SET seen_at = datetime('now') WHERE anon_id = ? AND seen_at IS NULL").run(anonId);
 }
 
+// How many of your reports a moderator has resolved since you last looked.
+// Only the count: never the outcome or who was reported.
+function reviewedReports(anonId) {
+  return Number(db.get().prepare(`
+    SELECT COUNT(*) AS n FROM reports WHERE reporter_anon_id = ? AND status = 'resolved' AND reporter_seen = 0
+  `).get(anonId).n);
+}
+
+function ackReviewed(anonId) {
+  db.get().prepare(`
+    UPDATE reports SET reporter_seen = 1 WHERE reporter_anon_id = ? AND status = 'resolved' AND reporter_seen = 0
+  `).run(anonId);
+}
+
 module.exports = {
-  REASONS, report, flagMessage, queue, resolve, bannedList, unban, history, pendingWarning, ackWarnings,
+  REASONS, report, flagMessage, queue, resolve, bannedList, unban, history, pendingWarning, ackWarnings, reviewedReports, ackReviewed,
 };

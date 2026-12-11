@@ -49,6 +49,11 @@ function loadConfig(env = process.env) {
     sessionSecret: env.SESSION_SECRET,
     allowedAffiliations: (env.ALLOWED_AFFILIATIONS || "student")
       .split(",").map((s) => s.trim().toLowerCase()).filter(Boolean),
+    // Optional, for course staff and other testers who aren't students:
+    // these emails are let in whatever their affiliation. Unset or empty
+    // means only ALLOWED_AFFILIATIONS get in.
+    testAllowedEmails: (env.TEST_ALLOWED_EMAILS || "")
+      .split(",").map((s) => s.trim().toLowerCase()).filter((s) => s.includes("@")),
     sessionDays: Number(env.SESSION_DAYS || 7),
     // SQLite database file. On Hyades this must be on a volume.
     // Lobby chat is deleted this many days after the lobby closes.

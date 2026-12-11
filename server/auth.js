@@ -59,7 +59,8 @@ function json(res, status, body, extraHeaders = {}) {
 // Picks where a just-verified person goes, and creates the account and
 // session cookie if they're allowed in.
 async function decide(config, person) {
-  if (!config.allowedAffiliations.includes(person.affiliation)) {
+  const isTester = (config.testAllowedEmails || []).includes(person.email);
+  if (!config.allowedAffiliations.includes(person.affiliation) && !isTester) {
     return { location: "/students-only.html", cookies: [], result: "refused: not a student" };
   }
   const anonId = await anonIdFor(config, person.email);
@@ -80,7 +81,7 @@ async function decide(config, person) {
   return {
     location: "/app.html",
     cookies: [cookie(SESSION_COOKIE, session, { maxAgeSeconds, secure: config.secureCookies })],
-    result: "signed in",
+    result: isTester && !config.allowedAffiliations.includes(person.affiliation) ? "signed in (TEST_ALLOWED_EMAILS)" : "signed in",
     anonId,
   };
 }

@@ -52,6 +52,9 @@ if (require.main === module && process.env.ROLE === "keys") {
   const config = loadConfig();
   db.open(config.dbPath);
   require("./moderators").syncWithRetry(config);
+  if (config.testAllowedEmails.length) {
+    console.log(`TEST_ALLOWED_EMAILS: ${config.testAllowedEmails.length} non-student tester(s) can sign in.`);
+  }
   // Delete old lobby chat now and every hour.
   const cleanup = () => {
     const n = require("./lobbies").deleteOldChats(config.chatRetentionDays);

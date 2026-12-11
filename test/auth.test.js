@@ -123,6 +123,23 @@ test("a non-student is turned away and nothing is stored", async () => {
   assert.equal(accounts.find(await anonIdFor(config, "prof@mit.edu")), undefined);
 });
 
+test("TEST_ALLOWED_EMAILS lets listed non-students in, and only them", async () => {
+  config.testAllowedEmails = loadConfig({ TEST_ALLOWED_EMAILS: " Jesse@MIT.edu , katrina@mit.edu" }).testAllowedEmails;
+  try {
+    const listed = await signIn({ email: "jesse@mit.edu", affiliation: "staff" });
+    assert.equal(listed.location, "/app.html");
+    assert.ok(listed.session);
+    assert.ok(accounts.find(await anonIdFor(config, "jesse@mit.edu")));
+    const other = await signIn({ email: "someone@mit.edu", affiliation: "staff" });
+    assert.equal(other.location, "/students-only.html");
+    assert.equal(other.session, undefined);
+  } finally {
+    config.testAllowedEmails = [];
+  }
+  // Off again: the same person is turned away.
+  assert.equal((await signIn({ email: "jesse@mit.edu", affiliation: "staff" })).location, "/students-only.html");
+});
+
 test("a banned student is refused", async () => {
   accounts.setBanned(await anonIdFor(config, "bad@mit.edu"), true);
   const { location, session, appeal } = await signIn({ email: "bad@mit.edu", affiliation: "student" });

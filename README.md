@@ -24,7 +24,7 @@ Then open http://localhost:3000. A health check is at http://localhost:3000/api/
 
 To check what Petrock sends, add `DEBUG_SHOW_IDENTITY=1` to `.env`. After login you'll see your email, name, affiliation, and anonymous ID on a one-time page. Nothing is saved, but leave it off anywhere real users sign in.
 
-Sign-in follows figure 2 of the proposal. The server exchanges Petrock's one-time code for tokens itself, checks the ID token's signature, and lets in only `student` affiliations. It keeps only `HMAC(ANON_ID_KEY, email)` as the account ID, drops the email and name, refuses banned accounts, and sets a 7-day session cookie. Accounts are stored in the SQLite database at `data/beaverparty.db` (gitignored). Delete that file to start fresh.
+Sign-in follows figure 2 of the proposal. The server exchanges Petrock's one-time code for tokens itself, checks the ID token's signature, and lets in only `student` affiliations (plus anyone listed in `TEST_ALLOWED_EMAILS`, see below). It keeps only `HMAC(ANON_ID_KEY, email)` as the account ID, drops the email and name, refuses banned accounts, and sets a 7-day session cookie. Accounts are stored in the SQLite database at `data/beaverparty.db` (gitignored). Delete that file to start fresh.
 
 ### Moderators
 
@@ -38,6 +38,10 @@ npm run set-moderator -- someone@mit.edu --remove
 On Hyades, `exec` can't run commands in our app (it fails with a `chown /dev/pts` error because the app runs as a non-root user), so use the `MODERATORS` setting instead. Run `edit`, add `"MODERATORS": "kerb1@mit.edu,kerb2@mit.edu"` under the `beaverparty` envs, then `restart beaverparty`. When `MODERATORS` is set, it's the whole list: everyone on it becomes a moderator and everyone else stops being one. To remove someone, take them off and restart. If it's not set, moderators are left alone. Check `logs beaverparty` for "Moderators set from MODERATORS". The emails are only used to compute anonymous IDs, but note that they sit in plain text in the Hyades settings.
 
 The email is only used to compute the anonymous ID and isn't stored.
+
+### Letting non-students try the app
+
+To let course staff or other testers who aren't students sign in, set `TEST_ALLOWED_EMAILS` to their emails, comma-separated. On Hyades, run `edit`, add `"TEST_ALLOWED_EMAILS": "staff1@mit.edu,staff2@mit.edu"` under the `beaverparty` envs, then `update beaverparty` and `restart beaverparty`. To turn it off, remove the line (or set it to `""`) and restart. Listed people get a normal account, like any student; everyone else who isn't a student is still turned away. Check `logs beaverparty` for "TEST_ALLOWED_EMAILS: 2 non-student tester(s) can sign in". Like `MODERATORS`, the emails sit in plain text in the Hyades settings.
 
 ### Blocking, reports, and moderation
 
